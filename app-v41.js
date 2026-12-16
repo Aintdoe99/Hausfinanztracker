@@ -131,17 +131,40 @@ function loadState(){
       phone:company.phone||"",
       email:company.email||""
     }));
-    return ensureCompaniesFromExpenses(parsed);
-  }catch{return ensureCompaniesFromExpenses(structuredClone(defaultState));}
+    return migratePayments(ensureCompaniesFromExpenses(parsed));
+  }catch{return migratePayments(ensureCompaniesFromExpenses(structuredClone(defaultState)));}
 }
 function saveState(){localStorage.setItem("hausbauCockpitState",JSON.stringify(state));}
 function money(v){return new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR"}).format(Number(v||0));}
 function dateDE(v){return v?new Date(v+"T00:00:00").toLocaleDateString("de-DE"):"";}
+// Zahlungen: Jede Ausgabe ist ein Auftrag mit einer Liste einzelner Zahlungen.
+// Jede Zahlung hat Betrag, Datum, Bezeichnung und eine eigene Finanzierungsquelle.
+function paymentsOf(e){return Array.isArray(e?.payments)?e.payments:[];}
 function paidAmountOf(e){
   if(!e)return 0;
-  if(e.paidAmount!==undefined && e.paidAmount!==null && e.paidAmount!=="") return Math.max(0,Number(e.paidAmount||0));
-  // Rückwärtskompatibilität: bisher bedeutete ein Bezahlt-Datum, dass der Gesamtbetrag bezahlt war.
-  return e.paid?Math.max(0,Number(e.amount||0)):0;
+  return paymentsOf(e).reduce((sum,p)=>sum+Math.max(0,Number(p.amount||0)),0);
+}
+function lastPaymentDate(e){
+  const dates=paymentsOf(e).map(p=>p.date).filter(Boolean).sort();
+  return dates[dates.length-1]||"";
+}
+function todayISO(){return new Date().toLocaleDateString("sv-SE");}
+// Alte Daten übernehmen: „Davon bezahlt“ bzw. ein Bezahlt-Datum wird zu einer ersten Zahlung.
+function migratePayments(targetState){
+  (targetState.expenses||[]).forEach(e=>{
+    if(!Array.isArray(e.payments)){
+      let amount=0;
+      if(e.paidAmount!==undefined&&e.paidAmount!==null&&e.paidAmount!=="")amount=Math.max(0,Number(e.paidAmount||0));
+      else if(e.paid)amount=Math.max(0,Number(e.amount||0));
+      e.payments=amount>0?[{id:crypto.randomUUID(),label:"1. Zahlung",amount,date:e.paid||"",financing:e.financing}]:[];
+    }
+    delete e.paidAmount;
+    delete e.paid;
+  });
+  return targetState;
+}
+function paymentSourceInUse(source){
+  return state.expenses.some(e=>e.financing===source||paymentsOf(e).some(p=>p.financing===source));
 }
 function isPaidExpense(e){
   return Boolean(e && Number(e.amount||0)>0 && paidAmountOf(e)>=Number(e.amount||0));
@@ -218,7 +241,10 @@ function syncFinanceRename(oldName,newName){
   const index=state.financeSources.indexOf(oldName);
   if(index>=0)state.financeSources[index]=newName;
 
-  state.expenses.forEach(expense=>{if(expense.financing===oldName)expense.financing=newName;});
+  state.expenses.forEach(expense=>{
+    if(expense.financing===oldName)expense.financing=newName;
+    paymentsOf(expense).forEach(payment=>{if(payment.financing===oldName)payment.financing=newName;});
+  });
 
   if(Object.prototype.hasOwnProperty.call(state.colors,oldName)){
     state.colors[newName]=state.colors[oldName];
@@ -417,6 +443,11 @@ function openFinanceBudgetEditor(source){
   financeBudgetUsed.textContent=money(used);
   financeBudgetAvailable.textContent=money(available);
   financeBudgetAvailable.classList.toggle("negative",available<0);
+  const inUse=paymentSourceInUse(source);
+  const onlyOne=state.financeSources.length<=1;
+  deleteFinanceSource.disabled=inUse||onlyOne;
+  deleteFinanceSourceHint.textContent=inUse?"Wird noch in Ausgaben oder Zahlungen verwendet und kann deshalb nicht entfernt werden.":onlyOne?"Mindestens eine Finanzierungsquelle muss bleiben.":"";
+  deleteFinanceSourceHint.hidden=!(inUse||onlyOne);
   financeBudgetModal.classList.add("open");
 }
 
@@ -460,12 +491,30 @@ function saveFinanceBudgetItem(){
   toast("Finanzierung gespeichert");
 }
 
+function deleteFinanceSourceItem(){
+  const source=editingFinanceSource;
+  if(!source)return;
+  if(paymentSourceInUse(source)){toast("Quelle wird noch verwendet");return;}
+  if(state.financeSources.length<=1){toast("Mindestens eine Quelle muss bleiben");return;}
+  if(!confirm(`Finanzierungsquelle "${source}" wirklich entfernen?`))return;
+  state.financeSources=state.financeSources.filter(s=>s!==source);
+  delete state.financeBudgets[source];
+  delete state.colors[source];
+  delete state.financeIcons[source];
+  saveState();
+  closeFinanceBudgetEditor();
+  refreshFinanceSelects();
+  render();
+  toast("Finanzierungsquelle entfernt");
+}
+
 function totalsByFinance(){
   const out={};
   state.financeSources.forEach(source=>out[source]=0);
-  state.expenses
-    .filter(e=>paidAmountOf(e)>0)
-    .forEach(e=>out[e.financing]=(out[e.financing]||0)+paidAmountOf(e));
+  state.expenses.forEach(e=>paymentsOf(e).forEach(p=>{
+    const source=p.financing||e.financing;
+    out[source]=(out[source]||0)+Math.max(0,Number(p.amount||0));
+  }));
   return out;
 }
 function showExpenses(filter="Alle",financing=null){
@@ -475,39 +524,95 @@ function showExpenses(filter="Alle",financing=null){
   document.querySelectorAll(".chip").forEach(c=>c.classList.toggle("active",c.dataset.filter===filter));
   navTo("expenses");renderExpenseList();
 }
+function percentDE(v){
+  return new Intl.NumberFormat("de-DE",{maximumFractionDigits:v<10?1:0}).format(v)+" %";
+}
 function render(){
   saveState();
   const total=state.expenses.reduce((s,e)=>s+paidAmountOf(e),0);
   const pct=state.overallBudget?Math.min(100,total/state.overallBudget*100):0;
   totalSpent.textContent=money(total);overallBudgetText.textContent=money(state.overallBudget);
-  overallPctSmall.textContent=Math.round(pct)+" %";overallBar.style.width=pct+"%";
+  remainingText.textContent=money(Math.max(0,state.overallBudget-total));
+  overallPctSmall.textContent=percentDE(pct);overallBar.style.width=pct+"%";
 
   const by=totalsByFinance();
-  financeGrid.innerHTML=Object.keys(by).map(k=>{
-    const m=metaFor(k);
-    const budget=Number(state.financeBudgets[k]||0);
-    const used=Number(by[k]||0);
-    const available=budget-used;
-    const pct=budget?Math.min(100,Math.max(0,used/budget*100)):0;
-    return `<button type="button" class="finance-card finance-card-button" data-financing="${k}" style="--accent:${m.accent};--soft:${m.soft};--pct:${pct}%">
-      <div class="finance-top"><div class="bubble">${financeIconSvg(k)}</div><div class="finance-label">${k}</div></div>
-      <div class="finance-value">${money(used)}</div>
-      <div class="finance-caption">${budget?`von ${money(budget)}`:"Gesamtbetrag festlegen"}</div>
-      <div class="finance-available ${available<0?"negative":""}">${budget?`${money(available)} verfügbar`:""}</div>
-      <div class="finance-progress"><span></span></div>
-    </button>`;
-  }).join("");
-  document.querySelectorAll(".finance-card").forEach(c=>c.onclick=()=>openFinanceBudgetEditor(c.dataset.financing));
+  financeGrid.innerHTML=financeOverviewHtml(by);
+  financeGrid.querySelectorAll("[data-financing]").forEach(c=>c.onclick=()=>openFinanceBudgetEditor(c.dataset.financing));
 
   const open=state.expenses
     .filter(e=>e.received && !isPaidExpense(e))
     .reduce((s,e)=>s+Math.max(0,Number(e.amount||0)-paidAmountOf(e)),0);
   openAmount.textContent=money(open);
+  const openOrders=state.expenses
+    .filter(e=>(e.ordered||e.received||paidAmountOf(e)>0) && !isPaidExpense(e))
+    .reduce((s,e)=>s+Math.max(0,Number(e.amount||0)-paidAmountOf(e)),0);
+  openOrdersText.textContent=openOrders>0?`Aus Aufträgen noch offen: ${money(openOrders)}`:"noch nicht bezahlt";
 
-  const recent=[...state.expenses].slice(-4).reverse();
-  recentExpenses.innerHTML=recent.length?recent.map(summaryRow).join(""):`<div class="empty">Noch keine Ausgaben</div>`;
+  const recent=state.expenses
+    .flatMap(e=>paymentsOf(e).map(p=>({e,p})))
+    .sort((a,b)=>(b.p.date||"").localeCompare(a.p.date||""))
+    .slice(0,4);
+  recentExpenses.innerHTML=recent.length?recent.map(paymentSummaryRow).join(""):`<div class="empty">Noch keine Zahlungen</div>`;
 
   renderExpenseList();renderBudgets();renderDocuments();renderColorSettings();renderCompanyList();renderCategoryList();if(window.lucide)lucide.createIcons();
+}
+// Ganze Beträge ohne „,00“, damit die Finanzierungszeilen auf schmale Displays passen.
+function moneyShort(v){
+  const n=Number(v||0);
+  const whole=Math.abs(n-Math.round(n))<0.005;
+  return new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR",minimumFractionDigits:whole?0:2,maximumFractionDigits:whole?0:2}).format(n);
+}
+function financeOverviewHtml(by){
+  const sources=state.financeSources;
+  const budgetOf=k=>Math.max(0,Number(state.financeBudgets[k]||0));
+  const total=sources.reduce((s,k)=>s+budgetOf(k),0);
+  const segments=total?sources.filter(k=>budgetOf(k)>0).map(k=>{
+    const m=metaFor(k);const b=budgetOf(k);
+    const share=b/total*100;
+    const used=Math.min(100,Math.max(0,(by[k]||0)/b*100));
+    return `<div class="fin-seg" style="--accent:${m.accent};--soft:${m.soft};flex:${b} 1 0" title="${escapeHtml(k)}">
+      <span class="fin-seg-used" style="width:${used}%"></span>
+      <span class="fin-seg-label">${share>=7?Math.round(share)+" %":""}</span>
+    </div>`;
+  }).join(""):"";
+  const rows=sources.map(k=>{
+    const m=metaFor(k);const b=budgetOf(k);const used=Number(by[k]||0);const available=b-used;
+    let badge="",cls="";
+    if(b&&used>=b){badge="Ausgeschöpft";cls="done";}
+    else if(used>0){badge="Aktiv";cls="active";}
+    else if(b){badge="Ab Abruf";}
+    return `<button type="button" class="fin-row" data-financing="${escapeHtml(k)}" style="--accent:${m.accent};--soft:${m.soft}">
+      <span class="fin-row-icon">${financeIconSvg(k)}</span>
+      <span class="fin-row-main">
+        <span class="fin-row-name"><b>${escapeHtml(k)}</b>${badge?`<span class="fin-badge ${cls}">${badge}</span>`:""}</span>
+        <span class="fin-row-sub">${b?`${moneyShort(used)} von ${moneyShort(b)}`:"Gesamtbetrag festlegen"}</span>
+      </span>
+      <span class="fin-row-value">${b?`<b class="${available<0?"negative":""}">${moneyShort(available)}</b><small>verfügbar</small>`:""}</span>
+    </button>`;
+  }).join("");
+  let coverage="";
+  if(total>0&&state.overallBudget>0){
+    const diff=state.overallBudget-total;
+    const detail=`Finanzierung ${moneyShort(total)} · Plan ${moneyShort(state.overallBudget)}`;
+    if(Math.abs(diff)<0.005)coverage=`<div class="fin-coverage ok"><b>Plan vollständig gedeckt</b><span>${detail}</span></div>`;
+    else if(diff>0)coverage=`<div class="fin-coverage warn"><b>${moneyShort(diff)} nicht gedeckt</b><span>${detail}</span></div>`;
+    else coverage=`<div class="fin-coverage ok"><b>${moneyShort(-diff)} Puffer</b><span>${detail}</span></div>`;
+  }
+  return `<div class="fin-head"><h2>Finanzierung</h2><span>${moneyShort(total)} gesamt</span></div>
+    ${segments?`<div class="fin-bar">${segments}</div>`:""}
+    <div class="fin-rows">${rows}</div>
+    ${coverage}`;
+}
+function paymentSummaryRow({e,p}){
+  const m=metaFor(e.financing,e.color,e.category);
+  const sub=[e.company,p.financing,p.date?dateDE(p.date):""].filter(Boolean).map(escapeHtml).join(" · ");
+  return `<div class="summary-row" onclick="openExpense('${e.id}')">
+    <div class="summary-left">
+      <span class="summary-category-icon" style="--accent:${m.accent};--soft:${m.soft}" title="${escapeHtml(e.category)}">${categoryIconSvg(e.category)}</span>
+      <div><div class="summary-name">${escapeHtml(e.title)} · ${escapeHtml(p.label||"Zahlung")}</div><div class="summary-sub">${sub}</div></div>
+    </div>
+    <div class="summary-value">−${money(p.amount)}</div>
+  </div>`;
 }
 function summaryRow(e){
   const m=metaFor(e.financing,e.color,e.category);
@@ -523,13 +628,14 @@ function renderExpenseList(){
   const q=searchQuery.trim().toLowerCase();
   const list=state.expenses.filter(e=>
     (currentFilter==="Alle"||statusOf(e)===currentFilter)&&
-    (!currentFinancing||e.financing===currentFinancing)&&
+    (!currentFinancing||e.financing===currentFinancing||paymentsOf(e).some(p=>p.financing===currentFinancing))&&
     (!q||[e.title,e.company,e.category,e.note].filter(Boolean).join(" ").toLowerCase().includes(q))
   );
   updateExpensesHeader();
   expenseList.innerHTML=list.length?list.map(e=>{
     const m=metaFor(e.financing,e.color,e.category);const st=statusOf(e);
-    const dateText=st==="Bezahlt"?"Bezahlt am "+dateDE(e.paid):st==="Rechnung offen"?"fällig "+dateDE(e.due):st==="Beauftragt"?"Beauftragt am "+dateDE(e.ordered):"Geplant";
+    const lastPaid=lastPaymentDate(e);
+    const dateText=st==="Bezahlt"?(lastPaid?"Bezahlt am "+dateDE(lastPaid):"Bezahlt"):st==="Teilbezahlt"?`${money(paidAmountOf(e))} bezahlt`:st==="Rechnung offen"?"fällig "+dateDE(e.due):st==="Beauftragt"?"Beauftragt am "+dateDE(e.ordered):"Geplant";
     return `<div class="card expense-card" onclick="openExpense('${e.id}')">
       <div class="expense-icon" style="--accent:${m.accent};--soft:${m.soft}" title="${escapeHtml(e.category)}">${categoryIconSvg(e.category)}</div>
       <div class="expense-main">
@@ -825,17 +931,19 @@ function openExpense(id=null){
     normalizeCompanyName(company.name).toLowerCase()===normalizeCompanyName(e?.company||"").toLowerCase()
   )?.id||"";
   renderCompanyOptions(matchedCompanyId);
-  fAmount.value=e?.amount||"";fPaidAmount.value=e?paidAmountOf(e):"";fFinancing.value=e?.financing||"Eigenkapital";fOrdered.value=e?.ordered||"";
-  fReceived.value=e?.received||"";fDue.value=e?.due||"";fPaid.value=e?.paid||"";fNote.value=e?.note||"";noteCount.textContent=fNote.value.length;
+  fAmount.value=e?.amount||"";fFinancing.value=e?.financing||"Eigenkapital";fOrdered.value=e?.ordered||"";
+  fReceived.value=e?.received||"";fDue.value=e?.due||"";draftPayments=structuredClone(paymentsOf(e));closePaymentForm();renderPayments();fNote.value=e?.note||"";noteCount.textContent=fNote.value.length;
   draftDocs=structuredClone(e?.docs||[]);draftExpenseColor=state.categoryColors[fCategory.value]||null;renderExpenseColorPicker();renderDraftDocs();expenseModal.classList.add("open");if(window.lucide)lucide.createIcons();updateCategoryFieldIcon();
 }
 function closeExpense(){expenseModal.classList.remove("open");}
 async function saveExpenseRecord(){
   const title=fTitle.value.trim();if(!title){toast("Bitte eine Bezeichnung eingeben");return;}
+  if(!payForm.hidden&&Number(pAmount.value||0)>0&&!savePayment())return;
   const selectedCompany=companyById(fCompany.value);
-  const obj={id:editingId||crypto.randomUUID(),category:fCategory.value,title,companyId:selectedCompany?.id||"",company:selectedCompany?.name||"",amount:Number(fAmount.value||0),paidAmount:Math.min(Number(fAmount.value||0),Math.max(0,Number(fPaidAmount.value||0))),financing:fFinancing.value,ordered:fOrdered.value,received:fReceived.value,due:fDue.value,paid:fPaid.value,note:fNote.value.trim(),color:null,docs:draftDocs};
+  const obj={id:editingId||crypto.randomUUID(),category:fCategory.value,title,companyId:selectedCompany?.id||"",company:selectedCompany?.name||"",amount:Number(fAmount.value||0),payments:draftPayments,financing:fFinancing.value,ordered:fOrdered.value,received:fReceived.value,due:fDue.value,note:fNote.value.trim(),color:null,docs:draftDocs};
   if(editingId){const i=state.expenses.findIndex(x=>x.id===editingId);state.expenses[i]=obj;}else state.expenses.push(obj);
-  closeExpense();render();if(window.lucide)lucide.createIcons();toast("Gespeichert");
+  const overpaid=obj.amount>0&&paidAmountOf(obj)>obj.amount;
+  closeExpense();render();if(window.lucide)lucide.createIcons();toast(overpaid?"Gespeichert – Zahlungen übersteigen den Betrag":"Gespeichert");
 }
 async function deleteExpenseItem(){
   if(!editingId)return;const e=state.expenses.find(x=>x.id===editingId);if(!e)return;
@@ -893,7 +1001,7 @@ async function exportBackup(){
 }
 async function importBackup(file){
   const backup=JSON.parse(await file.text());if(!backup.state)throw new Error("Ungültige Datei");
-  state=ensureCompaniesFromExpenses(backup.state);
+  state=migratePayments(ensureCompaniesFromExpenses(backup.state));
   state.categories=Array.isArray(state.categories)&&state.categories.length?state.categories:[...defaultState.categories];
   state.categoryIcons={...defaultState.categoryIcons,...(state.categoryIcons||{})};
   state.financeSources=Array.isArray(state.financeSources)&&state.financeSources.length?state.financeSources:[...defaultState.financeSources];
@@ -913,26 +1021,84 @@ async function importBackup(file){
   render();toast("Backup importiert");
 }
 
-// Teilzahlungen: zweites Betragsfeld direkt unter dem Gesamtbetrag ergänzen.
-const amountField=fAmount.closest("label");
-const paidAmountField=document.createElement("label");
-paidAmountField.className="premium-field compact-field";
-paidAmountField.innerHTML=`
-  <span class="field-icon" data-lucide="badge-euro"></span>
-  <span class="field-stack">
-    <span class="field-label strong-label">Davon bezahlt</span>
-    <span class="field-help" style="font-size:12px;color:#8a919d;margin-top:2px">z. B. Anzahlung</span>
-  </span>
-  <input id="fPaidAmount" class="tail-input" type="number" step="0.01" min="0" placeholder="0,00" />
-`;
-amountField.insertAdjacentElement("afterend",paidAmountField);
-const fPaidAmount=document.getElementById("fPaidAmount");
-fPaidAmount.addEventListener("input",()=>{
+// Zahlungen im Ausgabenformular: Liste, Zusammenfassung und Erfassen/Bearbeiten.
+let draftPayments=[];
+let editingPaymentId=null;
+const payCheckSvg=`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>`;
+function renderPayments(){
   const total=Number(fAmount.value||0);
-  const paid=Number(fPaidAmount.value||0);
-  if(total>0 && paid>total) fPaidAmount.setCustomValidity("Der bezahlte Betrag kann nicht höher als der Gesamtbetrag sein.");
-  else fPaidAmount.setCustomValidity("");
-});
+  const paid=draftPayments.reduce((s,p)=>s+Math.max(0,Number(p.amount||0)),0);
+  const open=Math.max(0,total-paid);
+  const pct=total?Math.min(100,paid/total*100):0;
+  paySummary.innerHTML=(total||paid)?`
+    <div class="pay-bar"><span style="width:${pct}%"></span></div>
+    <div class="pay-tiles">
+      <div class="pay-tile paid"><span>Bezahlt${total?` · ${Math.round(pct)} %`:""}</span><strong>${money(paid)}</strong></div>
+      <div class="pay-tile open"><span>Noch offen</span><strong>${money(open)}</strong></div>
+    </div>
+    ${total>0&&paid>total?`<div class="pay-warning">Die Zahlungen liegen ${money(paid-total)} über dem Betrag.</div>`:""}`:"";
+  payList.innerHTML=draftPayments.length?draftPayments.map(p=>{
+    const m=metaFor(p.financing);
+    return `<button type="button" class="pay-row" onclick="editPayment('${p.id}')">
+      <span class="pay-check">${payCheckSvg}</span>
+      <span class="pay-main">
+        <b>${escapeHtml(p.label||"Zahlung")}</b>
+        <span class="pay-meta"><span>${p.date?dateDE(p.date):"ohne Datum"}</span><span class="badge" style="--accent:${m.accent};--soft:${m.soft}">${escapeHtml(p.financing||"")}</span></span>
+      </span>
+      <span class="pay-amount">${money(p.amount)}</span>
+    </button>`;
+  }).join(""):`<div class="empty pay-empty">Noch keine Zahlung erfasst</div>`;
+}
+function openPaymentForm(id=null){
+  editingPaymentId=id;
+  const p=id?draftPayments.find(x=>x.id===id):null;
+  pFinancing.innerHTML=state.financeSources.map(source=>`<option>${escapeHtml(source)}</option>`).join("");
+  pLabel.value=p?.label||`${draftPayments.length+1}. Zahlung`;
+  pAmount.value=p?.amount??"";
+  pDate.value=p?p.date||"":todayISO();
+  pFinancing.value=p?.financing&&state.financeSources.includes(p.financing)?p.financing:fFinancing.value;
+  pDelete.hidden=!p;
+  payFormTitle.textContent=p?"Zahlung bearbeiten":"Neue Zahlung";
+  payForm.hidden=false;
+  pAdd.hidden=true;
+  payForm.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function closePaymentForm(){
+  editingPaymentId=null;
+  payForm.hidden=true;
+  pAdd.hidden=false;
+}
+function savePayment(){
+  const amount=Number(pAmount.value||0);
+  if(!Number.isFinite(amount)||amount<=0){toast("Bitte einen Betrag eingeben");return false;}
+  const payment={
+    id:editingPaymentId||crypto.randomUUID(),
+    label:pLabel.value.trim()||`${draftPayments.length+1}. Zahlung`,
+    amount,
+    date:pDate.value,
+    financing:pFinancing.value
+  };
+  const i=draftPayments.findIndex(x=>x.id===payment.id);
+  if(i>=0)draftPayments[i]=payment;else draftPayments.push(payment);
+  closePaymentForm();
+  renderPayments();
+  return true;
+}
+function deletePayment(){
+  if(!editingPaymentId)return;
+  const p=draftPayments.find(x=>x.id===editingPaymentId);
+  if(p&&!confirm(`Zahlung "${p.label}" über ${money(p.amount)} löschen?`))return;
+  draftPayments=draftPayments.filter(x=>x.id!==editingPaymentId);
+  closePaymentForm();
+  renderPayments();
+}
+function editPayment(id){openPaymentForm(id);}
+pAdd.addEventListener("click",()=>openPaymentForm());
+pCancel.addEventListener("click",closePaymentForm);
+pSave.addEventListener("click",savePayment);
+pDelete.addEventListener("click",deletePayment);
+fAmount.addEventListener("input",renderPayments);
+window.editPayment=editPayment;
 
 // Android/Chrome: Tippen auf die komplette Terminzeile öffnet zuverlässig den nativen Datumspicker.
 document.querySelectorAll("#expenseModal .date-field").forEach(row=>{
@@ -1002,9 +1168,10 @@ financeBudgetUsedTile.addEventListener("click",()=>{
   if(!editingFinanceSource)return;
   const source=editingFinanceSource;
   closeFinanceBudgetEditor();
-  showExpenses("Bezahlt",source);
+  showExpenses("Alle",source);
 });
 saveFinanceBudget.addEventListener("click",saveFinanceBudgetItem);
+deleteFinanceSource.addEventListener("click",deleteFinanceSourceItem);
 financeBudgetAmount.addEventListener("input",refreshFinanceBudgetPreview);
 financeBudgetName.addEventListener("input",()=>{
   financeBudgetSourceName.textContent=financeBudgetName.value.trim()||editingFinanceSource||"";
@@ -1015,7 +1182,7 @@ financeBudgetIcon.addEventListener("change",()=>{
 financeBudgetModal.addEventListener("click",event=>{if(event.target.id==="financeBudgetModal")closeFinanceBudgetEditor();});
 editBudgetBtn.onclick=()=>{const v=prompt("Gesamtbudget in Euro",state.overallBudget);if(v!==null&&!isNaN(Number(v))){state.overallBudget=Number(v);render();}};
 exportBtn.onclick=exportBackup;importBtn.onclick=()=>importFile.click();importFile.onchange=async e=>{try{await importBackup(e.target.files[0]);}catch{toast("Import fehlgeschlagen");}};
-resetBtn.onclick=async()=>{if(confirm("Testdaten wirklich zurücksetzen?")){state=structuredClone(defaultState);await clearDocuments();render();toast("Zurückgesetzt");}};
+resetBtn.onclick=async()=>{if(confirm("Testdaten wirklich zurücksetzen?")){state=migratePayments(structuredClone(defaultState));await clearDocuments();render();toast("Zurückgesetzt");}};
 window.openExpense=openExpense;window.openStoredDoc=openStoredDoc;window.removeDraftDoc=removeDraftDoc;window.openBudgetEditor=openBudgetEditor;window.setFinanceColor=setFinanceColor;window.setExpenseColor=setExpenseColor;window.editCompany=editCompany;
 
 const draftDocsEl=document.getElementById("draftDocs");

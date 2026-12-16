@@ -5,6 +5,7 @@ const categories=[
 /* Reihenfolge alphabetisch nach Bezeichnung – gilt für alle Farbauswahlen */
 const palette={
   blue:{name:"Blau",accent:"#3277C8",soft:"#E3EFFB"},
+  dbblue:{name:"Dunkelblau",accent:"#0018A8",soft:"#E6E9F8"},
   yellow:{name:"Gelb",accent:"#C79A00",soft:"#FFF3C8"},
   green:{name:"Grün",accent:"#2F9D67",soft:"#DFF3E8"},
   purple:{name:"Lila",accent:"#7D58C2",soft:"#EEE7FA"},
@@ -13,7 +14,7 @@ const palette={
   teal:{name:"Türkis",accent:"#159FA8",soft:"#DDF4F3"}
 };
 
-const expenseColorOrder=["blue","yellow","green","purple","rose","red","teal"];
+const expenseColorOrder=["blue","dbblue","yellow","green","purple","rose","red","teal"];
 
 const categoryIconTypes={
   "Grundstück & Nebenkosten":"map",

@@ -31,21 +31,21 @@
       <div class="card hero">
         <div class="hero-row">
           <div>
-            <div class="eyebrow">Gesamtfortschritt <span id="overallPctSmall">0 %</span></div>
+            <div class="eyebrow">Bezahlt bisher <span id="overallPctSmall">0 %</span></div>
             <div class="hero-value" id="totalSpent">0 €</div>
-            <div class="hero-sub">von <span id="overallBudgetText">680.000 €</span> geplant</div>
+            <div class="hero-sub">von <span id="overallBudgetText">680.000 €</span> geplant · noch offen <b id="remainingText">0 €</b></div>
           </div>
         </div>
         <div class="progress"><span id="overallBar"></span></div>
       </div>
 
-      <div class="finance-grid" id="financeGrid"></div>
+      <div class="card finance-overview" id="financeGrid"></div>
 
       <div class="card alert-card" id="openInvoicesCard" role="button" tabindex="0">
         <div>
           <div class="alert-label">Offene Rechnungen</div>
           <strong id="openAmount">0 €</strong>
-          <div class="summary-sub">noch nicht bezahlt</div>
+          <div class="summary-sub" id="openOrdersText">noch nicht bezahlt</div>
         </div>
         <div class="chevron">›</div>
       </div>
@@ -60,7 +60,7 @@
       </button>
 
       <div class="section-title">
-        <h2>Letzte Ausgaben</h2>
+        <h2>Letzte Zahlungen</h2>
         <button data-nav="expenses">Alle anzeigen</button>
       </div>
       <div class="card panel" id="recentExpenses"></div>
@@ -244,6 +244,45 @@
       <div class="expense-color-note hidden-note" id="expenseColorNote"></div>
     </section>
 
+    <section class="form-section" id="paymentsSection">
+      <h3>Zahlungen</h3>
+      <div class="pay-summary" id="paySummary"></div>
+      <div class="pay-list" id="payList"></div>
+      <div class="pay-form" id="payForm" hidden>
+        <div class="pay-form-title" id="payFormTitle">Neue Zahlung</div>
+        <label class="premium-field compact-field">
+          <span class="field-icon" data-lucide="tag"></span>
+          <span class="field-stack"><span class="field-label strong-label">Bezeichnung</span></span>
+          <input id="pLabel" class="tail-input" type="text" placeholder="z. B. 1. Abschlag" />
+        </label>
+        <label class="premium-field compact-field">
+          <span class="field-icon" data-lucide="euro"></span>
+          <span class="field-stack"><span class="field-label strong-label">Betrag *</span></span>
+          <input id="pAmount" class="tail-input" type="number" step="0.01" min="0" placeholder="0,00" />
+        </label>
+        <label class="premium-field date-field">
+          <span class="field-icon" data-lucide="calendar-days"></span>
+          <span class="field-stack"><span class="field-label strong-label">Bezahlt am</span></span>
+          <input id="pDate" type="date" />
+          <span class="field-tail" data-lucide="calendar"></span>
+        </label>
+        <label class="premium-field select-field compact-field">
+          <span class="field-icon" data-lucide="wallet-cards"></span>
+          <span class="field-stack"><span class="field-label strong-label">Bezahlt aus</span></span>
+          <select id="pFinancing" class="tail-select"></select>
+          <span class="field-tail" data-lucide="chevron-down"></span>
+        </label>
+        <div class="pay-form-actions">
+          <button type="button" class="link-btn danger-link" id="pDelete">Löschen</button>
+          <span></span>
+          <button type="button" class="link-btn" id="pCancel">Abbrechen</button>
+          <button type="button" class="pay-save" id="pSave">Übernehmen</button>
+        </div>
+      </div>
+      <button type="button" class="pay-add" id="pAdd"><span data-lucide="plus"></span>Zahlung erfassen</button>
+      <p class="pay-help">Jede Zahlung zieht von ihrer eigenen Quelle ab. Die Finanzierung oben ist nur der Vorschlag für neue Zahlungen.</p>
+    </section>
+
     <section class="form-section">
       <h3>Termine</h3>
       <label class="premium-field date-field">
@@ -262,12 +301,6 @@
         <span class="field-icon" data-lucide="calendar-days"></span>
         <span class="field-stack"><span class="field-label strong-label">Fälligkeit</span></span>
         <input id="fDue" type="date" />
-        <span class="field-tail" data-lucide="calendar"></span>
-      </label>
-      <label class="premium-field date-field">
-        <span class="field-icon" data-lucide="calendar-days"></span>
-        <span class="field-stack"><span class="field-label strong-label">Bezahlt am</span></span>
-        <input id="fPaid" type="date" />
         <span class="field-tail" data-lucide="calendar"></span>
       </label>
     </section>
@@ -340,6 +373,10 @@
         <span>Verfügbar</span>
         <strong id="financeBudgetAvailable">0,00 €</strong>
       </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn danger" id="deleteFinanceSource" type="button">Finanzierungsquelle entfernen</button>
+      <p class="finance-delete-hint" id="deleteFinanceSourceHint" hidden></p>
     </div>
   </div>
 </div>

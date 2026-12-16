@@ -1,3 +1,19 @@
+# Hausbau-Cockpit 5.1
+
+- Zahlungen statt „Davon bezahlt“: Jede Ausgabe hat jetzt eine Liste einzelner Zahlungen mit Bezeichnung, Betrag, Datum und eigener Finanzierungsquelle. So kann z. B. der 1. Abschlag aus Eigenkapital kommen und die Schlussrechnung aus dem Bankkredit.
+- Im Ausgabenformular zeigen ein Balken und zwei Kacheln, wie viel bezahlt und wie viel noch offen ist. Zahlungen lassen sich antippen, ändern und löschen.
+- Bestehende Daten werden beim ersten Start übernommen: Ein bisheriger Betrag unter „Davon bezahlt“ (oder ein Bezahlt-Datum) wird zur ersten Zahlung.
+- Das Feld „Bezahlt am“ unter Termine entfällt, das Datum steht jetzt an jeder Zahlung.
+- Übersicht: Statt der Kacheln je Quelle gibt es eine Finanzierungskarte mit Aufteilungsbalken (Anteile in %), einer Zeile je Quelle mit Status (Aktiv, Ab Abruf, Ausgeschöpft) und einem Deckungscheck (nicht gedeckt bzw. Puffer gegenüber dem Plan).
+- Die Hero-Karte zeigt zusätzlich „noch offen“ und den Fortschritt mit einer Nachkommastelle.
+- „Letzte Ausgaben“ heißt jetzt „Letzte Zahlungen“ und listet die einzelnen Zahlungen.
+- Die Karte „Offene Rechnungen“ nennt zusätzlich, was aus Aufträgen noch offen ist.
+- In der Ausgabenliste zeigen teilbezahlte Posten jetzt den bezahlten Betrag statt fälschlich „Geplant“.
+- Finanzierungsquellen lassen sich entfernen, sofern keine Ausgabe und keine Zahlung sie verwendet.
+- Neue Farbe „Dunkelblau“.
+- „Verbraucht“ im Finanzierungsfenster springt zu allen Ausgaben mit Zahlungen aus dieser Quelle, auch teilbezahlten.
+- Dateinamen bleiben bei v41 für einfaches Ersetzen im Repository.
+
 # Hausbau-Cockpit 5.0
 
 - Finanzierungsquellen haben jetzt ein frei wählbares Symbol (Sparschwein, Bank, Geldschein, Münzen, Haus) mit Live-Vorschau. Beim Umbenennen bleibt das Symbol erhalten, statt auf den Geldschein zurückzuspringen.
