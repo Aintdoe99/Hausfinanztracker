@@ -5,7 +5,7 @@
 - Bestehende Daten werden beim ersten Start übernommen: Ein bisheriger Betrag unter „Davon bezahlt“ (oder ein Bezahlt-Datum) wird zur ersten Zahlung.
 - Das Feld „Bezahlt am“ unter Termine entfällt, das Datum steht jetzt an jeder Zahlung.
 - Übersicht: Statt der Kacheln je Quelle gibt es eine Finanzierungskarte mit Aufteilungsbalken (Anteile in %), einer Zeile je Quelle mit Status (Aktiv, Ab Abruf, Ausgeschöpft) und einem Deckungscheck (nicht gedeckt bzw. Puffer gegenüber dem Plan).
-- Die Hero-Karte zeigt zusätzlich „noch offen“ und den Fortschritt mit einer Nachkommastelle.
+- Die Hero-Karte ist aufgeräumt: großer bezahlter Betrag, darunter der Balken und eine Zeile mit „x % von Plan“ links und „noch offen“ rechts.
 - „Letzte Ausgaben“ heißt jetzt „Letzte Zahlungen“ und listet die einzelnen Zahlungen.
 - Die Karte „Offene Rechnungen“ nennt zusätzlich, was aus Aufträgen noch offen ist.
 - In der Ausgabenliste zeigen teilbezahlte Posten jetzt den bezahlten Betrag statt fälschlich „Geplant“.

@@ -531,8 +531,8 @@ function render(){
   saveState();
   const total=state.expenses.reduce((s,e)=>s+paidAmountOf(e),0);
   const pct=state.overallBudget?Math.min(100,total/state.overallBudget*100):0;
-  totalSpent.textContent=money(total);overallBudgetText.textContent=money(state.overallBudget);
-  remainingText.textContent=money(Math.max(0,state.overallBudget-total));
+  totalSpent.textContent=money(total);overallBudgetText.textContent=moneyShort(state.overallBudget);
+  remainingText.textContent=moneyShort(Math.round(Math.max(0,state.overallBudget-total)));
   overallPctSmall.textContent=percentDE(pct);overallBar.style.width=pct+"%";
 
   const by=totalsByFinance();

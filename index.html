@@ -29,14 +29,13 @@
   <main class="content">
     <section id="overview" class="screen active">
       <div class="card hero">
-        <div class="hero-row">
-          <div>
-            <div class="eyebrow">Bezahlt bisher <span id="overallPctSmall">0 %</span></div>
-            <div class="hero-value" id="totalSpent">0 €</div>
-            <div class="hero-sub">von <span id="overallBudgetText">680.000 €</span> geplant · noch offen <b id="remainingText">0 €</b></div>
-          </div>
-        </div>
+        <div class="eyebrow">Bezahlt bisher</div>
+        <div class="hero-value" id="totalSpent">0 €</div>
         <div class="progress"><span id="overallBar"></span></div>
+        <div class="hero-foot">
+          <span><b id="overallPctSmall">0 %</b> von <span id="overallBudgetText">680.000 €</span></span>
+          <span><b id="remainingText">0 €</b> offen</span>
+        </div>
       </div>
 
       <div class="card finance-overview" id="financeGrid"></div>

@@ -1484,3 +1484,9 @@ body,.app,.sheet{background:var(--bg)}
 .finance-delete-hint{margin:8px 0 0;font-size:12px;color:var(--muted);text-align:right}
 #financeBudgetModal .modal-footer{flex-direction:column;align-items:flex-end}
 .btn:disabled{opacity:.45}
+
+/* 5.1: ruhigere Hero-Karte */
+.hero .eyebrow{margin-bottom:6px}
+.hero .progress{margin-top:18px}
+.hero-foot{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:14px;opacity:.92}
+.hero-foot b{font-weight:800}
